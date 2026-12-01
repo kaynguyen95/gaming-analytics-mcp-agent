@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gaming Analytics MCP Agent & Eval Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between border-b border-slate-800 pb-6 mb-6">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400 bg-emerald-950/60 border border-emerald-800 px-2.5 py-1 rounded-full">
+          MCP SDK v2.x • Claude API • Pydantic v2
+        </span>
+        <h1 class="text-2xl md:text-3xl font-bold mt-2 text-white">
+          Gaming Analytics AI Agent
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">
+          Truy vấn Data Mart an toàn qua Model Context Protocol & Automated Ground-Truth Evaluation
+        </p>
+      </div>
+      <div class="flex gap-2 mt-4 md:mt-0">
+        <button id="tab-chat" onclick="switchTab('chat')" class="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white">
+          💬 Agent Playground
+        </button>
+        <button id="tab-eval" onclick="switchTab('eval')" class="px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">
+          📊 Eval Benchmark
+        </button>
+      </div>
+    </header>
+
+    <main id="panel-chat" class="space-y-6">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-3">Câu hỏi mẫu kiểm thử nhanh:</p>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="setPrompt('Game nào có ARPDAU cao nhất hiện tại và tại thị trường Nhật Bản (JP) game đó đạt doanh thu IAP bao nhiêu?')"
+            class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-left transition">
+            🏆 Top ARPDAU & Doanh thu IAP tại JP
+          </button>
+          <button onclick="setPrompt('So sánh D1 Retention và DAU giữa Magic Tiles 3 và Tiles Hop tại Việt Nam (VN).')"
+            class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-left transition">
+            🇻🇳 So sánh Retention tại VN
+          </button>
+          <button onclick="setPrompt('Doanh thu quảng cáo của Tiles Hop tại Nhật Bản (JP) là bao nhiêu?')"
+            class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-left transition">
+            🛡️ Edge Case: Dữ liệu không tồn tại (Anti-Hallucination)
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg">
+        <textarea id="question-input" rows="3"
+          class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+          placeholder="Nhập câu hỏi phân tích số liệu game (DAU, Ad Revenue, IAP Revenue, ARPDAU, D1 Retention)..."></textarea>
+        <div class="flex justify-between items-center mt-3">
+          <span class="text-xs text-slate-500">Server: <code>src/mcp_server.py (stdio)</code></span>
+          <button id="send-btn" onclick="askAgent()"
+            class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium px-5 py-2 rounded-lg transition">
+            Gửi truy vấn MCP →
+          </button>
+        </div>
+      </div>
+
+      <div id="result-box" class="hidden grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div class="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold text-indigo-400 uppercase tracking-wider mb-3">🤖 Phân tích từ Claude Agent</h2>
+          <div id="agent-answer" class="prose prose-invert prose-sm max-w-none text-slate-200 leading-relaxed"></div>
+        </div>
+
+        <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">📡 MCP Tool Execution Trace</h2>
+          <div id="tool-trace" class="space-y-3 text-xs"></div>
+        </div>
+      </div>
+    </main>
+
+    <section id="panel-eval" class="hidden space-y-4">
+      <div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Báo cáo Kiểm thử Tự động (Ground-Truth & LLM-as-a-Judge)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Nguồn dữ liệu: <code>eval_benchmark_report.json</code> (tạo bởi <code>python src/eval_suite.py</code>)</p>
+        </div>
+        <button onclick="loadEvalReport()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-lg border border-slate-700">
+          🔄 Tải lại báo cáo
+        </button>
+      </div>
+      <div id="eval-list" class="space-y-4"></div>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(tab) {
+      const isChat = tab === 'chat';
+      document.getElementById('panel-chat').classList.toggle('hidden', !isChat);
+      document.getElementById('panel-eval').classList.toggle('hidden', isChat);
+      document.getElementById('tab-chat').className = isChat
+        ? 'px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white'
+        : 'px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+      document.getElementById('tab-eval').className = !isChat
+        ? 'px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white'
+        : 'px-4 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+      if (!isChat) loadEvalReport();
+    }
+
+    function setPrompt(text) {
+      document.getElementById('question-input').value = text;
+    }
+
+    async function askAgent() {
+      const question = document.getElementById('question-input').value.trim();
+      if (!question) return;
+
+      const btn = document.getElementById('send-btn');
+      btn.disabled = true;
+      btn.textContent = 'Đang truy vấn MCP...';
+
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Lỗi gọi API');
+
+        document.getElementById('result-box').classList.remove('hidden');
+        document.getElementById('agent-answer').innerHTML = marked.parse(data.answer);
+
+        const traceEl = document.getElementById('tool-trace');
+        traceEl.innerHTML = data.tool_trace.map((t, idx) => `
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+            <div class="font-mono text-emerald-400 font-semibold">#${idx + 1} ${t.tool}</div>
+            <div class="text-slate-400 mt-1">Args: <code>${JSON.stringify(t.input)}</code></div>
+            <pre class="mt-2 p-2 bg-slate-900 rounded text-[11px] text-slate-300 overflow-x-auto">${JSON.stringify(t.output, null, 2)}</pre>
+          </div>
+        `).join('');
+      } catch (err) {
+        alert('Lỗi: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Gửi truy vấn MCP →';
+      }
+    }
+
+    async function loadEvalReport() {
+      const listEl = document.getElementById('eval-list');
+      const res = await fetch('/api/eval-report');
+      const payload = await res.json();
+
+      if (payload.status === 'empty' || !payload.results.length) {
+        listEl.innerHTML = `<div class="bg-slate-900 border border-slate-800 rounded-xl p-6 text-sm text-slate-400">
+          Chưa có file <code>eval_benchmark_report.json</code>. Hãy chạy lệnh <code>.venv\\Scripts\\python.exe src\\eval_suite.py</code> trước để sinh báo cáo.
+        </div>`;
+        return;
+      }
+
+      listEl.innerHTML = payload.results.map(r => {
+        const passed = r.tool_recall_pass && r.deterministic_pass && !r.hallucination;
+        return `
+          <div class="bg-slate-900 border ${passed ? 'border-emerald-800/60' : 'border-rose-800/60'} rounded-xl p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="font-mono font-bold text-sm text-white">${r.id}</span>
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${passed ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-400 border border-rose-800'}">
+                ${passed ? '✅ PASS' : '❌ FAIL'}
+              </span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs my-3">
+              <div class="bg-slate-950 p-2.5 rounded-lg border border-slate-800">Tool Recall: <b>${r.tool_recall_pass ? 'OK' : 'Miss'}</b></div>
+              <div class="bg-slate-950 p-2.5 rounded-lg border border-slate-800">Metric Match: <b>${r.deterministic_pass ? 'OK' : 'Fail'}</b></div>
+              <div class="bg-slate-950 p-2.5 rounded-lg border border-slate-800">Faithfulness: <b>${r.faithfulness}/5</b></div>
+              <div class="bg-slate-950 p-2.5 rounded-lg border border-slate-800">Hallucination: <b>${r.hallucination ? 'Yes' : 'No'}</b></div>
+            </div>
+            <p class="text-xs text-slate-300"><b>Judge Reasoning:</b> ${r.judge_reasoning}</p>
+          </div>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>
